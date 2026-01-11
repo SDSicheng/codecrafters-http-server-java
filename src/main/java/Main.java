@@ -24,8 +24,17 @@ public class Main {
 
          OutputStream out = socket.getOutputStream();
 
-         if(path.equals("/")){
+         if(path.equals("/")) {
              out.write("HTTP/1.1 200 OK\r\n\r\n".getBytes());
+         }else if(path.startsWith("/echo/")){
+            String body = path.substring("/echo/".length());
+            int length = body.getBytes().length;
+
+            String response = "HTTP/1.1 200 OK\r\n" +
+                    "Content-Type: text/plain\r\n" +
+                    "Content-Length: " + length + "\r\n" +
+                     "\r\n" + body;
+            out.write(response.getBytes());
          }else{
              out.write("HTTP/1.1 404 Not Found\r\n\r\n".getBytes());
          }
