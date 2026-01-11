@@ -1,4 +1,6 @@
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -16,10 +18,19 @@ public class Main {
          Socket socket = serverSocket.accept(); // 等客户端
          System.out.println("accepted new connection");
 
-         OutputStream out = socket.getOutputStream();
-         out.write("HTTP/1.1 200 OK\r\n\r\n".getBytes());
-         out.flush();
+         BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+         String line = reader.readLine();
+         String path = line.split(" ")[1];
 
+         OutputStream out = socket.getOutputStream();
+
+         if(path.equals("/")){
+             out.write("HTTP/1.1 200 OK\r\n\r\n".getBytes());
+         }else{
+             out.write("HTTP/1.1 404 Not Found\r\n\r\n".getBytes());
+         }
+
+         out.flush();
          socket.close();
      } catch (IOException e) {
        System.out.println("IOException: " + e.getMessage());
