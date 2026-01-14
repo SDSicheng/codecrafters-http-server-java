@@ -19,13 +19,39 @@ public class Main {
          System.out.println("accepted new connection");
 
          BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+         //get byte, byte -> char, char -> readLine() ability
+         // 1️⃣ 读 request line
          String line = reader.readLine();
          String path = line.split(" ")[1];
 
-         OutputStream out = socket.getOutputStream();
+         String userAgent = null;
+         String headLine;
+
+         while((headLine = reader.readLine()) != null){
+             if(headLine.isEmpty()) break;
+
+             if(headLine.toLowerCase().startsWith("user-agent:")){
+                userAgent = headLine.substring("user-agent: ".length()).trim();
+             }
+         }
+
+         OutputStream out = socket.getOutputStream(); //HTTP 响应就是把字节写回这个 TCP 连接里
 
          if(path.equals("/")) {
              out.write("HTTP/1.1 200 OK\r\n\r\n".getBytes());
+         }else if(path.equals("/user-agent")){
+            if(userAgent == null) userAgent = "";
+            byte[] bodyBytes = userAgent.getBytes();
+            int length = bodyBytes.length;
+
+             String headers =
+                     "HTTP/1.1 200 OK\r\n" +
+                             "Content-Type: text/plain\r\n" +
+                             "Content-Length: " + length + "\r\n" +
+                             "\r\n";
+
+            out.write(headers.getBytes());
+            out.write(bodyBytes);
          }else if(path.startsWith("/echo/")){
             String body = path.substring("/echo/".length());
             int length = body.getBytes().length;
@@ -46,3 +72,5 @@ public class Main {
      }
   }
 }
+
+
