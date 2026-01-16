@@ -1,21 +1,26 @@
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
+import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.file.Files;
 
 public class Main {
+    public static String directory;
+
   public static void main(String[] args) throws Exception{
     System.out.println("Logs from your program will appear here!");
+    for(int i = 0; i< args.length-1; i++){
+        if(args[i].equals("--directory")) directory = args[i+1];
+    }
 
     // TODO: Uncomment the code below to pass the first stage
     //
        ServerSocket serverSocket = new ServerSocket(4221);
-       serverSocket.setReuseAddress(true);
+       serverSocket.setReuseAddress(true); //允许 socket 绑定到一个 仍处于 TIME_WAIT 状态的端口
 
        while(true){
          Socket socket = serverSocket.accept(); // 等客户端
+           //accept() = 从内核的连接队列里“取出一个已经完成 TCP 三次握手的连接”
+           //主线程永远只干一件事：接连接,每个 socket 都有独立执行流,这就是最原始的并发模型（C 时代就这么干）
          System.out.println("accepted new connection");
 
          new Thread(()-> handle(socket)).start();
@@ -25,15 +30,16 @@ public class Main {
   private static void handle(Socket socket){
       try{
           BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+          //byte stream -> char stream -> line-based parser
           //get byte, byte -> char, char -> readLine() ability
           // 1️⃣ 读 request line
-          String line = reader.readLine();
+          String line = reader.readLine(); //读第一行
           String path = line.split(" ")[1];
 
           String userAgent = null;
           String headLine;
 
-          while((headLine = reader.readLine()) != null){
+          while((headLine = reader.readLine()) != null){ //header 读取循环
               if(headLine.isEmpty()) break;
 
               if(headLine.toLowerCase().startsWith("user-agent:")){
@@ -45,6 +51,23 @@ public class Main {
 
           if(path.equals("/")) {
               out.write("HTTP/1.1 200 OK\r\n\r\n".getBytes());
+          }else if(path.startsWith("/files/")) {
+              String fileName = path.substring("/files/".length());
+              File file = new File(directory, fileName);
+
+              if (!file.exists() || !file.isFile()) {
+                  out.write("HTTP/1.1 404 Not Found\r\n\r\n".getBytes());
+
+              } else {
+                  byte[] fileBytes = Files.readAllBytes(file.toPath());
+                  int length = fileBytes.length;
+                  String header = "HTTP/1.1 200 OK\r\n" +
+                          "Content-Type: application/octet-stream\r\n" +
+                          "Content-Length: " + length + "\r\n\r\n";
+
+                  out.write(header.getBytes());
+                  out.write(fileBytes);
+              }
           }else if(path.equals("/user-agent")){
               if(userAgent == null) userAgent = "";
               byte[] bodyBytes = userAgent.getBytes();
