@@ -17,6 +17,7 @@ public class Main {
        ServerSocket serverSocket = new ServerSocket(4221);
        serverSocket.setReuseAddress(true); //允许 socket 绑定到一个 仍处于 TIME_WAIT 状态的端口
 
+
        while(true){
          Socket socket = serverSocket.accept(); // 等客户端
            //accept() = 从内核的连接队列里“取出一个已经完成 TCP 三次握手的连接”
@@ -34,15 +35,28 @@ public class Main {
           //get byte, byte -> char, char -> readLine() ability
           // 1️⃣ 读 request line
           String line = reader.readLine(); //读第一行
-          String path = line.split(" ")[1];
+          if (line == null) {
+              socket.close();
+              return;
+          }
+          String[] parts = line.split(" ");
+          String method = parts[0];
+          String path = parts[1];
 
           String userAgent = null;
           String headLine;
+          int contentLength = 0;
 
           while((headLine = reader.readLine()) != null){ //header 读取循环
               if(headLine.isEmpty()) break;
 
-              if(headLine.toLowerCase().startsWith("user-agent:")){
+              String lower = headLine.toLowerCase();
+
+              if(lower.startsWith("content-length:")){
+                  contentLength = Integer.parseInt(headLine.split(":", 2)[1].trim());
+              }
+
+              if(lower.startsWith("user-agent:")){
                   userAgent = headLine.substring("user-agent: ".length()).trim();
               }
           }
@@ -51,6 +65,18 @@ public class Main {
 
           if(path.equals("/")) {
               out.write("HTTP/1.1 200 OK\r\n\r\n".getBytes());
+          }else if(method.equals("POST") && path.startsWith("/files")){
+              String fileName = path.substring("/files".length());
+              File file = new File(directory,fileName);
+              char[] bodyChars = new char[contentLength];
+              int read = 0;
+              while(read < contentLength){
+                  read += reader.read(bodyChars, read, contentLength - read);
+              }
+              byte[] bodyBytes = new String(bodyChars).getBytes();
+              Files.write(file.toPath(),bodyBytes);
+              out.write("HTTP/1.1 201 Created\r\n\r\n".getBytes());
+
           }else if(path.startsWith("/files/")) {
               String fileName = path.substring("/files/".length());
               File file = new File(directory, fileName);
