@@ -34,93 +34,102 @@ public class Main {
           //byte stream -> char stream -> line-based parser
           //get byte, byte -> char, char -> readLine() ability
           // 1️⃣ 读 request line
-          String line = reader.readLine(); //读第一行
-          if (line == null) {
-              socket.close();
-              return;
-          }
-          String[] parts = line.split(" ");
-          String method = parts[0];
-          String path = parts[1];
+          while(true) {
+              String line = reader.readLine(); //读第一行
+              if (line == null) {
+                  socket.close();
+                  return;
+              }
+              String[] parts = line.split(" ");
+              String method = parts[0];
+              String path = parts[1];
 
-          String userAgent = null;
-          String headLine;
-          int contentLength = 0;
+              String userAgent = null;
+              String headLine;
+              int contentLength = 0;
+              boolean close = false;
 
-          while((headLine = reader.readLine()) != null){ //header 读取循环
-              if(headLine.isEmpty()) break;
+              while ((headLine = reader.readLine()) != null) { //header 读取循环
+                  if (headLine.isEmpty()) break;
 
-              String lower = headLine.toLowerCase();
+                  String lower = headLine.toLowerCase();
 
-              if(lower.startsWith("content-length:")){
-                  contentLength = Integer.parseInt(headLine.split(":", 2)[1].trim());
+                  if (lower.startsWith("content-length:")) {
+                      contentLength = Integer.parseInt(headLine.split(":", 2)[1].trim());
+                      //分成两份至多，然后读取后面的数据顺便trim
+                  }
+
+                  if (lower.startsWith("user-agent:")) {
+                      userAgent = headLine.substring("user-agent: ".length()).trim();
+                  }
+
+                  if(lower.startsWith("content:")){
+                      if(lower.contains("close")) close = true;
+                  }
               }
 
-              if(lower.startsWith("user-agent:")){
-                  userAgent = headLine.substring("user-agent: ".length()).trim();
-              }
-          }
+              OutputStream out = socket.getOutputStream(); //HTTP 响应就是把字节写回这个 TCP 连接里
 
-          OutputStream out = socket.getOutputStream(); //HTTP 响应就是把字节写回这个 TCP 连接里
+              if (path.equals("/")) {
+                  out.write("HTTP/1.1 200 OK\r\n\r\n".getBytes());
+              } else if (method.equals("POST") && path.startsWith("/files")) {
+                  String fileName = path.substring("/files".length());
+                  File file = new File(directory, fileName);
+                  char[] bodyChars = new char[contentLength];
+                  int read = 0;
+                  while (read < contentLength) {
+                      read += reader.read(bodyChars, read, contentLength - read);
+                  }
+                  byte[] bodyBytes = new String(bodyChars).getBytes();
+                  Files.write(file.toPath(), bodyBytes);
+                  out.write("HTTP/1.1 201 Created\r\n\r\n".getBytes());
 
-          if(path.equals("/")) {
-              out.write("HTTP/1.1 200 OK\r\n\r\n".getBytes());
-          }else if(method.equals("POST") && path.startsWith("/files")){
-              String fileName = path.substring("/files".length());
-              File file = new File(directory,fileName);
-              char[] bodyChars = new char[contentLength];
-              int read = 0;
-              while(read < contentLength){
-                  read += reader.read(bodyChars, read, contentLength - read);
-              }
-              byte[] bodyBytes = new String(bodyChars).getBytes();
-              Files.write(file.toPath(),bodyBytes);
-              out.write("HTTP/1.1 201 Created\r\n\r\n".getBytes());
+              } else if (path.startsWith("/files/")) {
+                  String fileName = path.substring("/files/".length());
+                  File file = new File(directory, fileName);
 
-          }else if(path.startsWith("/files/")) {
-              String fileName = path.substring("/files/".length());
-              File file = new File(directory, fileName);
+                  if (!file.exists() || !file.isFile()) {
+                      out.write("HTTP/1.1 404 Not Found\r\n\r\n".getBytes());
 
-              if (!file.exists() || !file.isFile()) {
-                  out.write("HTTP/1.1 404 Not Found\r\n\r\n".getBytes());
+                  } else {
+                      byte[] fileBytes = Files.readAllBytes(file.toPath());
+                      int length = fileBytes.length;
+                      String header = "HTTP/1.1 200 OK\r\n" +
+                              "Content-Type: application/octet-stream\r\n" +
+                              "Content-Length: " + length + "\r\n\r\n";
 
+                      out.write(header.getBytes());
+                      out.write(fileBytes);
+                  }
+              } else if (path.equals("/user-agent")) {
+                  if (userAgent == null) userAgent = "";
+                  byte[] bodyBytes = userAgent.getBytes();
+                  int length = bodyBytes.length;
+
+                  String headers =
+                          "HTTP/1.1 200 OK\r\n" +
+                                  "Content-Type: text/plain\r\n" +
+                                  "Content-Length: " + length + "\r\n" +
+                                  "\r\n";
+
+                  out.write(headers.getBytes());
+                  out.write(bodyBytes);
+              } else if (path.startsWith("/echo/")) {
+                  String body = path.substring("/echo/".length());
+                  int length = body.getBytes().length;
+
+                  String response = "HTTP/1.1 200 OK\r\n" +
+                          "Content-Type: text/plain\r\n" +
+                          "Content-Length: " + length + "\r\n" +
+                          "\r\n" + body;
+                  out.write(response.getBytes());
               } else {
-                  byte[] fileBytes = Files.readAllBytes(file.toPath());
-                  int length = fileBytes.length;
-                  String header = "HTTP/1.1 200 OK\r\n" +
-                          "Content-Type: application/octet-stream\r\n" +
-                          "Content-Length: " + length + "\r\n\r\n";
-
-                  out.write(header.getBytes());
-                  out.write(fileBytes);
+                  out.write("HTTP/1.1 404 Not Found\r\n\r\n".getBytes());
               }
-          }else if(path.equals("/user-agent")){
-              if(userAgent == null) userAgent = "";
-              byte[] bodyBytes = userAgent.getBytes();
-              int length = bodyBytes.length;
 
-              String headers =
-                      "HTTP/1.1 200 OK\r\n" +
-                              "Content-Type: text/plain\r\n" +
-                              "Content-Length: " + length + "\r\n" +
-                              "\r\n";
-
-              out.write(headers.getBytes());
-              out.write(bodyBytes);
-          }else if(path.startsWith("/echo/")){
-              String body = path.substring("/echo/".length());
-              int length = body.getBytes().length;
-
-              String response = "HTTP/1.1 200 OK\r\n" +
-                      "Content-Type: text/plain\r\n" +
-                      "Content-Length: " + length + "\r\n" +
-                      "\r\n" + body;
-              out.write(response.getBytes());
-          }else{
-              out.write("HTTP/1.1 404 Not Found\r\n\r\n".getBytes());
+              out.flush();
+              if(close) break;
           }
-
-          out.flush();
           socket.close();
       }catch(Exception e){
           e.printStackTrace();
