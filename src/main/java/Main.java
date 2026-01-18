@@ -2,6 +2,7 @@ import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Files;
+import java.util.zip.GZIPOutputStream;
 
 //before compressed head
 public class Main {
@@ -92,8 +93,20 @@ public class Main {
                     // 空 body，200 OK
                 } else if (path.startsWith("/echo/")) {
                     String body = path.substring("/echo/".length());
-                    bodyBytes = body.getBytes();
+                    byte[] raw = body.getBytes(); //先改引用
                     contentType = "text/plain";
+                    // ===== 【新增】gzip 压缩 =====
+                    if (gzip) {
+                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        GZIPOutputStream gzipOut = new GZIPOutputStream(baos);
+
+                        gzipOut.write(raw);
+                        gzipOut.close(); // ⚠️ 非常重要：不 close 压缩数据不完整
+
+                        bodyBytes = baos.toByteArray(); // 压缩后的 bytes
+                    } else {
+                        bodyBytes = raw; // 不支持 gzip 就原样返回
+                    }
 
                 } else if (path.equals("/user-agent")) {
                     if (userAgent == null) userAgent = "";
@@ -137,8 +150,9 @@ public class Main {
 
                 if (contentType != null) {
                     resp.append("Content-Type: ").append(contentType).append("\r\n");
-                    resp.append("Content-Length: ").append(bodyBytes.length).append("\r\n");
                 }
+
+                resp.append("Content-Length: ").append(bodyBytes.length).append("\r\n");
 
                 if (gzip) {
                     resp.append("Content-Encoding: gzip\r\n");
