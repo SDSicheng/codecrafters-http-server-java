@@ -3,6 +3,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Files;
 
+//before compressed head
 public class Main {
     public static String directory;
 
@@ -48,6 +49,7 @@ public class Main {
                 String userAgent = null;
                 int contentLength = 0;
                 boolean close = false;
+                boolean gzip = false;
 
                 String headerLine;
                 while ((headerLine = reader.readLine()) != null) {
@@ -68,6 +70,11 @@ public class Main {
                     if (lower.startsWith("connection:") && lower.contains("close")) {
                         close = true;
                     }
+
+                    if(lower.startsWith("accept-encoding:") && lower.contains("gzip")){
+                        gzip = true;
+                    }
+
                 }
 
                 // ===== 3️⃣ 路由结果变量 =====
@@ -100,7 +107,7 @@ public class Main {
                     char[] buf = new char[contentLength];
                     int read = 0;
                     while (read < contentLength) {
-                        read += reader.read(buf, read, contentLength - read);
+                        read += reader.read(buf, read, contentLength - read); //每次读一点确保读完
                     }
 
                     Files.write(file.toPath(), new String(buf).getBytes());
@@ -131,6 +138,10 @@ public class Main {
                 if (contentType != null) {
                     resp.append("Content-Type: ").append(contentType).append("\r\n");
                     resp.append("Content-Length: ").append(bodyBytes.length).append("\r\n");
+                }
+
+                if (gzip) {
+                    resp.append("Content-Encoding: gzip\r\n");
                 }
 
                 if (close) {
